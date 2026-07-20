@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import { getCurrentUser, login, register, resendVerificationEmail, verifyEmail } from '../controllers/auth.controller.js';
+import { requireAuth } from '../middleware/auth.middleware.js';
+const router = Router();
+router.post('/register', register);
+router.post('/login', login);
+router.post('/verify-email', verifyEmail);
+router.post('/resend-verification', resendVerificationEmail);
+router.get('/me', requireAuth, getCurrentUser);
+export default router;

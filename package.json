@@ -1,0 +1,30 @@
+{
+  "name": "psw-connect-backend",
+  "version": "0.1.0",
+  "description": "Express API for PSW Connect",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "seed": "node scripts/seed-reference.js",
+    "migrate:post-media": "node scripts/migrate-post-media.js",
+    "test:platform": "node scripts/smoke-platform.js"
+  },
+  "dependencies": {
+    "bcryptjs": "latest",
+    "cors": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "helmet": "latest",
+    "jsonwebtoken": "latest",
+    "morgan": "latest",
+    "multer": "^2.2.0",
+    "nodemailer": "^9.0.3",
+    "pg": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "nodemon": "latest"
+  }
+}
