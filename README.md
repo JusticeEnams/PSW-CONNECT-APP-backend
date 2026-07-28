@@ -1,8 +1,8 @@
-# PSW Connect Backend
+# Healthy Support Backend
 
-The PSW Connect backend is the REST API for a professional networking and employment platform connecting Personal Support Workers (PSWs) with healthcare employers, agencies, and other professionals.
+The Healthy Support backend is the REST API for a professional networking and employment platform connecting Personal Support Workers (PSWs) and nurses with healthcare employers, agencies, and other professionals.
 
-It powers authentication, profiles, jobs, organizations, community posts, professional connections, conversations, notifications, and reviews for the [PSW Connect frontend](https://github.com/JusticeEnams/PSW-CONNECT-APP-frontend).
+It powers authentication, profiles, jobs, organizations, community posts, professional connections, conversations, notifications, and reviews for the Healthy Support frontend.
 
 ## Features
 
@@ -35,7 +35,7 @@ It powers authentication, profiles, jobs, organizations, community posts, profes
 
 - Node.js and npm
 - PostgreSQL
-- A PSW Connect database with the base platform schema installed
+- A Healthy Support database with the base platform schema installed
 
 > **Database note:** The SQL files currently included in `database/migrations/` are incremental media migrations (`003` through `005`). They reference tables from the base schema and cannot initialize an empty database by themselves.
 
@@ -169,4 +169,4 @@ Contributions are welcome. Fork the repository, create a focused branch, test th
 
 ## Status
 
-PSW Connect is under active development. API contracts and database requirements may evolve as the platform grows.
+Healthy Support is under active development. API contracts and database requirements may evolve as the platform grows.

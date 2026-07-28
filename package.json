@@ -1,7 +1,7 @@
 {
-  "name": "psw-connect-backend",
+  "name": "healthy-support-backend",
   "version": "0.1.0",
-  "description": "Express API for PSW Connect",
+  "description": "Express API for Healthy Support",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "seed": "node scripts/seed-reference.js",
     "migrate:post-media": "node scripts/migrate-post-media.js",
+    "migrate:nurse-role": "node scripts/migrate-nurse-role.js",
     "test:platform": "node scripts/smoke-platform.js"
   },
   "dependencies": {
@@ -18,9 +19,11 @@
     "express": "latest",
     "helmet": "latest",
     "jsonwebtoken": "latest",
+    "mammoth": "^1.11.0",
     "morgan": "latest",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.3",
+    "pdf-parse": "^2.4.5",
     "pg": "latest",
     "zod": "latest"
   },

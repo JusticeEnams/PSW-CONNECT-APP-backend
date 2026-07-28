@@ -1,7 +1,7 @@
 import { pool } from '../config/db.js';
 
 export function getHealth(req, res) {
-  res.json({ status: 'ok', message: 'PSW Connect API is online' });
+  res.json({ status: 'ok', message: 'Healthy Support API is online' });
 }
 
 export async function getDatabaseHealth(req, res, next) {

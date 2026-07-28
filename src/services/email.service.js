@@ -40,11 +40,11 @@ export async function sendVerificationEmail({ email, firstName, token }) {
   const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify-email?token=${encodeURIComponent(token)}`;
   try {
     return await getTransporter().sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_USER || 'PSW Connect <no-reply@pswconnect.local>',
+      from: process.env.EMAIL_FROM || process.env.SMTP_USER || 'Healthy Support <no-reply@healthysupport.local>',
       to: email,
-      subject: 'Verify your PSW Connect email',
-      text: `Hi ${firstName},\n\nVerify your email to finish creating your PSW Connect account:\n${verificationUrl}\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this email.`,
-      html: `<p>Hi ${escapeHtml(firstName)},</p><p>Verify your email to finish creating your PSW Connect account.</p><p><a href="${verificationUrl}">Verify my email</a></p><p>This link expires in 24 hours. If you did not create this account, you can ignore this email.</p>`,
+      subject: 'Verify your Healthy Support email',
+      text: `Hi ${firstName},\n\nVerify your email to finish creating your Healthy Support account:\n${verificationUrl}\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this email.`,
+      html: `<p>Hi ${escapeHtml(firstName)},</p><p>Verify your email to finish creating your Healthy Support account.</p><p><a href="${verificationUrl}">Verify my email</a></p><p>This link expires in 24 hours. If you did not create this account, you can ignore this email.</p>`,
     });
   } catch (cause) {
     const error = new Error('Unable to send the verification email. Please try again.');

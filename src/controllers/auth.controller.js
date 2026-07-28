@@ -10,7 +10,7 @@ const registerSchema = z.object({
   password: z.string().min(8),
   firstName: z.string().min(1).max(80),
   lastName: z.string().min(1).max(80),
-  role: z.enum(['psw', 'employer']),
+  role: z.enum(['psw', 'nurse', 'employer']),
 });
 
 const loginSchema = z.object({

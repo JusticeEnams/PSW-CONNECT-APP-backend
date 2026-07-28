@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import app from '../src/app.js';
 import { pool } from '../src/config/db.js';
@@ -37,12 +38,13 @@ try {
   }
 
   const checks = {};
-  for (const endpoint of ['/dashboard', '/profile', '/jobs', '/work', '/posts', '/network', '/organizations', '/conversations', '/notifications', '/reviews']) {
+  for (const endpoint of ['/dashboard', '/profile', '/work', '/posts', '/network', '/organizations', '/conversations', '/notifications', '/reviews']) {
     await request(endpoint);
     checks[endpoint] = 'ok';
   }
   await request('/profile', { method: 'PUT', body: JSON.stringify({ firstName: 'Platform', lastName: 'Smoke', headline: 'Integration tester', city: 'Toronto', province: 'Ontario' }) });
-  await request('/profile/certifications', { method: 'POST', body: JSON.stringify({ name: 'Test Certificate', issuer: 'PSW Connect' }) });
+  await expectStatus('/jobs', 403);
+  await expectStatus('/profile/certifications', 403, { method: 'POST', body: JSON.stringify({ name: 'Employer certificate' }) });
   for (const bytes of [[137,80,78,71,1],[137,80,78,71,2,3]]) {
     const avatarForm = new FormData(); avatarForm.append('image', new Blob([new Uint8Array(bytes)], { type:'image/png' }), 'avatar.png');
     const avatarUpload = await fetch(`${base}/profile/picture`, { method:'PUT', headers:{Authorization:`Bearer ${token}`}, body:avatarForm });
@@ -96,9 +98,11 @@ try {
   const organization = await request('/organizations', { method: 'POST', body: JSON.stringify({ name: 'Temporary Care Test', type: 'home_care', city: 'Toronto', province: 'Ontario' }) });
   organizationId = organization.organization.id;
   await request(`/organizations/${organizationId}/follow`, { method: 'POST' });
-  const second = await pool.query(`INSERT INTO users(email,password_hash,first_name,last_name,primary_role,status,email_verified_at) VALUES($1,$2,'Second','Tester','psw','active',NOW()) RETURNING id`, [`second-${email}`, passwordHash]);
+  const second = await pool.query(`INSERT INTO users(email,password_hash,first_name,last_name,primary_role,status,email_verified_at) VALUES($1,$2,'Second','Tester','nurse','active',NOW()) RETURNING id`, [`second-${email}`, passwordHash]);
   secondUserId = second.rows[0].id;
-  const secondToken = jwt.sign({ sub: secondUserId, role: 'psw' }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  const secondToken = jwt.sign({ sub: secondUserId, role: 'nurse' }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  await request('/jobs', {}, secondToken);
+  await request('/profile/certifications', { method: 'POST', body: JSON.stringify({ name: 'Test Certificate', issuer: 'Healthy Support' }) }, secondToken);
   await expectStatus(`/posts/${post.post.id}`, 404, { method:'DELETE' }, secondToken);
   await expectStatus(`/comments/${comment.comment.id}`, 404, { method:'DELETE' }, secondToken);
   await request(`/comments/${comment.comment.id}`, { method:'DELETE' });
@@ -109,11 +113,43 @@ try {
   for (const item of editedImagePost.post.media) await expectStatus(item.url.replace('/api',''), 404);
   const job = await request('/jobs', { method: 'POST', body: JSON.stringify({ organizationId, title: 'Temporary PSW Role', description: 'Integration test role', employmentType: 'full_time', city: 'Toronto', province: 'Ontario' }) });
   await request(`/jobs/${job.job.id}/save`, { method: 'POST' }, secondToken);
-  await request(`/jobs/${job.job.id}/apply`, { method: 'POST', body: JSON.stringify({ coverLetter: 'Temporary application' }) }, secondToken);
+  const missingResumeResponse = await fetch(`${base}/jobs/${job.job.id}/apply`, { method:'POST', headers:{Authorization:`Bearer ${secondToken}`}, body:new FormData() });
+  if (missingResumeResponse.status !== 400) throw new Error(`Expected missing resume to be rejected, received ${missingResumeResponse.status}`);
+  const invalidDocumentForm = new FormData();
+  invalidDocumentForm.append('resume', new Blob(['not a supported document'], { type:'text/plain' }), 'resume.txt');
+  const invalidDocumentResponse = await fetch(`${base}/jobs/${job.job.id}/apply`, { method:'POST', headers:{Authorization:`Bearer ${secondToken}`}, body:invalidDocumentForm });
+  if (invalidDocumentResponse.status !== 400) throw new Error(`Expected invalid resume type to be rejected, received ${invalidDocumentResponse.status}`);
+  const applicationForm = new FormData();
+  applicationForm.append('resume', new Blob([new Uint8Array([37,80,68,70,45,49,46,52])], { type:'application/pdf' }), 'smoke-resume.pdf');
+  applicationForm.append('coverLetter', new Blob([new Uint8Array([37,80,68,70,45,49,46,52,10])], { type:'application/pdf' }), 'smoke-cover-letter.pdf');
+  applicationForm.append('coverLetterText', 'Temporary application');
+  applicationForm.append('firstName', 'Second');
+  applicationForm.append('lastName', 'Tester');
+  applicationForm.append('email', `second-${email}`);
+  applicationForm.append('phone', '416-555-0100');
+  applicationForm.append('summary', 'Experienced care professional.');
+  applicationForm.append('skills', 'Personal care, documentation');
+  applicationForm.append('experience', 'Community care experience');
+  const applicationResponse = await fetch(`${base}/jobs/${job.job.id}/apply`, { method:'POST', headers:{Authorization:`Bearer ${secondToken}`}, body:applicationForm });
+  if (!applicationResponse.ok) throw new Error(`Job application failed: ${applicationResponse.status}`);
+  const application = (await applicationResponse.json()).application;
+  const applicants = await request(`/jobs/${job.job.id}/applications`);
+  if (applicants.applications.length !== 1 || !applicants.applications[0].has_resume || !applicants.applications[0].has_cover_letter || applicants.applications[0].applicant_phone !== '416-555-0100') throw new Error('Employer application view did not return uploaded documents and form fields');
+  const persistedApplication = await pool.query(`SELECT OCTET_LENGTH(resume_data) resume_bytes,OCTET_LENGTH(cover_letter_data) cover_bytes,resume_size_bytes,cover_letter_size_bytes,applicant_email,professional_summary,skills,recent_experience FROM job_applications WHERE id=$1`, [application.id]);
+  if (persistedApplication.rows[0]?.resume_bytes !== 8 || persistedApplication.rows[0]?.cover_bytes !== 9 || persistedApplication.rows[0]?.resume_size_bytes !== 8 || persistedApplication.rows[0]?.applicant_email !== `second-${email}` || !persistedApplication.rows[0]?.skills) throw new Error('Application form or document data was not persisted completely');
+  const resumeDownload = await fetch(`${base}/applications/${application.id}/documents/resume`, { headers:{Authorization:`Bearer ${token}`} });
+  if (!resumeDownload.ok || (await resumeDownload.arrayBuffer()).byteLength !== 8) throw new Error('Employer resume download failed');
+  await expectStatus(`/applications/${application.id}/documents/resume`, 404, {}, jwt.sign({ sub: crypto.randomUUID(), role:'employer' }, process.env.JWT_SECRET, { expiresIn:'5m' }));
   await request(`/network/${secondUserId}/connect`, { method: 'POST' });
   await request(`/connections/${secondUserId}`, { method:'DELETE' });
   await request(`/network/${secondUserId}/connect`, { method: 'POST' });
   await request(`/connections/${userId}`, { method: 'PATCH', body: JSON.stringify({ status: 'accepted' }) }, secondToken);
+  const reviewRequest = await request('/review-requests', { method:'POST', body:JSON.stringify({ addresseeId:secondUserId, message:'Please review our work together.' }) });
+  const persistedReviewRequest = await pool.query(`SELECT rr.id,n.id notification_id FROM review_requests rr LEFT JOIN notifications n ON n.entity_type='review_request' AND n.entity_id=rr.id WHERE rr.id=$1`, [reviewRequest.request.id]);
+  if (!persistedReviewRequest.rows[0]?.notification_id) throw new Error('Review request and notification were not persisted together');
+  await expectStatus('/review-requests', 409, { method:'POST', body:JSON.stringify({ addresseeId:secondUserId }) });
+  await expectStatus(`/review-requests/${reviewRequest.request.id}`, 404, { method:'PATCH', body:JSON.stringify({ status:'completed', rating:5, content:'A requester cannot answer their own request.' }) });
+  await request(`/review-requests/${reviewRequest.request.id}`, { method:'PATCH', body:JSON.stringify({ status:'completed', rating:5, title:'Strong collaborator', content:'A dependable and professional connection.' }) }, secondToken);
   const conversation = await request('/conversations', { method: 'POST', body: JSON.stringify({ userId: secondUserId, message: 'Temporary hello' }) });
   await request(`/conversations/${conversation.conversation.id}/messages`, {}, secondToken);
   await request(`/conversations/${conversation.conversation.id}/messages`, { method: 'POST', body: JSON.stringify({ body: 'Temporary reply' }) }, secondToken);
@@ -121,7 +157,7 @@ try {
   await request(`/notifications/${notification.rows[0].id}/read`, { method: 'PATCH' });
   const relationship = await pool.query(`INSERT INTO work_relationships(psw_user_id,organization_id,verified_by_psw,verified_by_employer) VALUES($1,$2,true,true) RETURNING id`, [secondUserId, organizationId]);
   await request('/reviews', { method: 'POST', body: JSON.stringify({ relationshipId: relationship.rows[0].id, revieweeOrganizationId: organizationId, rating: 5, title: 'Temporary review', content: 'Integration test review' }) }, secondToken);
-  console.log(JSON.stringify({ authenticatedReads: checks, profileWrite: 'ok', profilePictureReplaceAndRemove:'ok', communityWrites: 'ok', dashboardPostPictures:'ok', postAndCommentEditing: 'ok', commentRepliesAndParentDeletion:'ok', authorOnlyDeletion:'ok', multipleImageUploadEditingServingAndCleanup: 'ok', organizationWrites: 'ok', jobApplicationFlow: 'ok', connectionCancelAndReconnect:'ok', messagingFlow: 'ok', notificationFlow: 'ok', reviewFlow: 'ok' }, null, 2));
+  console.log(JSON.stringify({ authenticatedReads: checks, profileWrite:'ok', profilePictureReplaceAndRemove:'ok', communityWrites:'ok', dashboardPostPictures:'ok', postAndCommentEditing:'ok', commentRepliesAndParentDeletion:'ok', authorOnlyDeletion:'ok', multipleImageUploadEditingServingAndCleanup:'ok', organizationWrites:'ok', jobApplicationDocumentsAndAuthorization:'ok', connectionCancelAndReconnect:'ok', connectionReviewRequestsAndAuthorization:'ok', messagingFlow:'ok', notificationFlow:'ok', verifiedReviewFlow:'ok' }, null, 2));
 } finally {
   if (organizationId) await pool.query('DELETE FROM organizations WHERE id=$1', [organizationId]);
   if (secondUserId) await pool.query('DELETE FROM users WHERE id=$1', [secondUserId]);
